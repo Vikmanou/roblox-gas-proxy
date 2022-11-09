@@ -14,6 +14,8 @@
  *   {"result": "error",   "status": 429, "error": "...", "response": <body>}
  */
 
+const ALLOWED_HOSTS = ['roblox.com'];
+
 function doGet(e) {
     const params = (e && e.parameter) || {};
     return respond(handle({
@@ -26,6 +28,9 @@ function handle(request) {
     const url = normalizeUrl(request.url);
     if (!url) {
         return failure(400, 'Missing or malformed url (https only)');
+    }
+    if (!isAllowedHost(url)) {
+        return failure(403, 'Host is not allowed');
     }
     return fetchUpstream(url, request.method);
 }
@@ -57,9 +62,17 @@ function normalizeUrl(raw) {
     return parseHost(url) ? url : null;
 }
 
+// Returns the lowercase host of a URL or null. The character class rejects userinfo and backslash tricks such as https://roblox.com@bad.com
 function parseHost(url) {
     const match = /^https:\/\/([a-z0-9.-]+)(?::\d+)?(?:[\/?#]|$)/i.exec(url);
     return match ? match[1].toLowerCase() : null;
+}
+
+function isAllowedHost(url) {
+    const host = parseHost(url);
+    return ALLOWED_HOSTS.some(function (allowed) {
+        return host === allowed || host.endsWith('.' + allowed);
+    });
 }
 
 function parseBody(text) {
