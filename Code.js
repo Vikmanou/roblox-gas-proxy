@@ -8,6 +8,7 @@
  * https://devforum.roblox.com/t/using-google-apps-as-a-apirobloxcom-and-wwwrobloxcom-proxy/24585
  *
  * GET <exec url>?q=<url encoded target>
+ * POST <exec url>  body: {"url", "method"}
  *
  * Every reply is JSON:
  *   {"result": "success", "status": 200, "response": <parsed JSON or text>}
@@ -15,6 +16,7 @@
  */
 
 const ALLOWED_HOSTS = ['roblox.com'];
+const ALLOWED_METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'];
 
 function doGet(e) {
     const params = (e && e.parameter) || {};
@@ -22,6 +24,19 @@ function doGet(e) {
         url: params.q,
         method: 'GET'
     }));
+}
+
+function doPost(e) {
+    let request;
+    try {
+        request = JSON.parse(e.postData.contents);
+    } catch (err) {
+        return respond(failure(400, 'Request body must be JSON'));
+    }
+    if (request === null || typeof request !== 'object') {
+        return respond(failure(400, 'Request body must be a JSON object'));
+    }
+    return respond(handle(request));
 }
 
 function handle(request) {
@@ -32,7 +47,13 @@ function handle(request) {
     if (!isAllowedHost(url)) {
         return failure(403, 'Host is not allowed');
     }
-    return fetchUpstream(url, request.method);
+
+    const method = String(request.method || 'GET').toUpperCase();
+    if (ALLOWED_METHODS.indexOf(method) === -1) {
+        return failure(405, 'Method not allowed: ' + method);
+    }
+
+    return fetchUpstream(url, method);
 }
 
 function fetchUpstream(url, method) {
