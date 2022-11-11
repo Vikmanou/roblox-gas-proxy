@@ -8,7 +8,7 @@
  * https://devforum.roblox.com/t/using-google-apps-as-a-apirobloxcom-and-wwwrobloxcom-proxy/24585
  *
  * GET <exec url>?q=<url encoded target>
- * POST <exec url>  body: {"url", "method"}
+ * POST <exec url>  body: {"url", "method", "headers"}
  *
  * Every reply is JSON:
  *   {"result": "success", "status": 200, "response": <parsed JSON or text>}
@@ -17,6 +17,7 @@
 
 const ALLOWED_HOSTS = ['roblox.com'];
 const ALLOWED_METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'];
+const BLOCKED_HEADERS = ['host', 'content-length', 'cookie'];
 
 function doGet(e) {
     const params = (e && e.parameter) || {};
@@ -53,12 +54,13 @@ function handle(request) {
         return failure(405, 'Method not allowed: ' + method);
     }
 
-    return fetchUpstream(url, method);
+    return fetchUpstream(url, method, request.headers);
 }
 
-function fetchUpstream(url, method) {
+function fetchUpstream(url, method, headers) {
     const response = UrlFetchApp.fetch(url, {
         method: method.toLowerCase(),
+        headers: sanitizeHeaders(headers),
         muteHttpExceptions: true
     });
     const status = response.getResponseCode();
@@ -94,6 +96,19 @@ function isAllowedHost(url) {
     return ALLOWED_HOSTS.some(function (allowed) {
         return host === allowed || host.endsWith('.' + allowed);
     });
+}
+
+function sanitizeHeaders(headers) {
+    const clean = {};
+    if (headers === null || typeof headers !== 'object') {
+        return clean;
+    }
+    Object.keys(headers).forEach(function (name) {
+        if (BLOCKED_HEADERS.indexOf(name.toLowerCase()) === -1) {
+            clean[name] = String(headers[name]);
+        }
+    });
+    return clean;
 }
 
 function parseBody(text) {
