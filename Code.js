@@ -8,7 +8,7 @@
  * https://devforum.roblox.com/t/using-google-apps-as-a-apirobloxcom-and-wwwrobloxcom-proxy/24585
  *
  * GET <exec url>?q=<url encoded target>
- * POST <exec url>  body: {"url", "method", "headers"}
+ * POST <exec url>  body: {"url", "method", "headers", "body"}
  *
  * Every reply is JSON:
  *   {"result": "success", "status": 200, "response": <parsed JSON or text>}
@@ -54,15 +54,24 @@ function handle(request) {
         return failure(405, 'Method not allowed: ' + method);
     }
 
-    return fetchUpstream(url, method, request.headers);
+    return fetchUpstream(url, method, request.headers, request.body);
 }
 
-function fetchUpstream(url, method, headers) {
-    const response = UrlFetchApp.fetch(url, {
+function fetchUpstream(url, method, headers, body) {
+    const options = {
         method: method.toLowerCase(),
         headers: sanitizeHeaders(headers),
         muteHttpExceptions: true
-    });
+    };
+
+    if (body !== undefined && body !== null && method !== 'GET') {
+        options.payload = typeof body === 'string' ? body : JSON.stringify(body);
+        if (!hasHeader(options.headers, 'content-type')) {
+            options.contentType = 'application/json';
+        }
+    }
+
+    const response = UrlFetchApp.fetch(url, options);
     const status = response.getResponseCode();
     const parsed = parseBody(response.getContentText());
 
@@ -109,6 +118,12 @@ function sanitizeHeaders(headers) {
         }
     });
     return clean;
+}
+
+function hasHeader(headers, name) {
+    return Object.keys(headers).some(function (key) {
+        return key.toLowerCase() === name;
+    });
 }
 
 function parseBody(text) {
