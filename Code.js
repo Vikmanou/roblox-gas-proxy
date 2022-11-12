@@ -7,8 +7,8 @@
  * Inspired by TheNexusAvenger's tutorial:
  * https://devforum.roblox.com/t/using-google-apps-as-a-apirobloxcom-and-wwwrobloxcom-proxy/24585
  *
- * GET <exec url>?q=<url encoded target>
- * POST <exec url>  body: {"url", "method", "headers", "body"}
+ * GET <exec url>?q=<url encoded target>[&ttl=<seconds>]
+ * POST <exec url>  body: {"url", "method", "headers", "body", "ttl"}
  *
  * Every reply is JSON:
  *   {"result": "success", "status": 200, "response": <parsed JSON or text>}
@@ -17,13 +17,15 @@
 
 const ALLOWED_HOSTS = ['roblox.com'];
 const ALLOWED_METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'];
+const MAX_TTL_SECONDS = 21600; // CacheService hard limit
 const BLOCKED_HEADERS = ['host', 'content-length', 'cookie'];
 
 function doGet(e) {
     const params = (e && e.parameter) || {};
     return respond(handle({
         url: params.q,
-        method: 'GET'
+        method: 'GET',
+        ttl: params.ttl
     }));
 }
 
@@ -54,7 +56,20 @@ function handle(request) {
         return failure(405, 'Method not allowed: ' + method);
     }
 
-    return fetchUpstream(url, method, request.headers, request.body);
+    const ttl = method === 'GET' ? clampTtl(request.ttl) : 0;
+    const cacheKey = ttl > 0 ? toCacheKey(url) : null;
+    if (cacheKey) {
+        const cached = CacheService.getScriptCache().get(cacheKey);
+        if (cached) {
+            return JSON.parse(cached);
+        }
+    }
+
+    const output = fetchUpstream(url, method, request.headers, request.body);
+    if (cacheKey && output.result === 'success') {
+        CacheService.getScriptCache().put(cacheKey, JSON.stringify(output), ttl);
+    }
+    return output;
 }
 
 function fetchUpstream(url, method, headers, body) {
@@ -132,6 +147,20 @@ function parseBody(text) {
     } catch (err) {
         return text;
     }
+}
+
+function clampTtl(ttl) {
+    const seconds = Math.floor(Number(ttl));
+    if (!isFinite(seconds) || seconds <= 0) {
+        return 0;
+    }
+    return Math.min(seconds, MAX_TTL_SECONDS);
+}
+
+// Cache keys are capped at 250 characters, so the URL is hashed
+function toCacheKey(url) {
+    const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, url);
+    return 'proxy:' + Utilities.base64EncodeWebSafe(digest);
 }
 
 function failure(status, message) {
