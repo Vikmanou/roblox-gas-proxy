@@ -48,37 +48,42 @@ function doPost(e) {
 }
 
 function handle(request) {
-    if (!isAuthorized(request.key)) {
-        return failure(401, 'Invalid or missing key');
-    }
-
-    const url = normalizeUrl(request.url);
-    if (!url) {
-        return failure(400, 'Missing or malformed url (https only)');
-    }
-    if (!isAllowedHost(url)) {
-        return failure(403, 'Host is not allowed');
-    }
-
-    const method = String(request.method || 'GET').toUpperCase();
-    if (ALLOWED_METHODS.indexOf(method) === -1) {
-        return failure(405, 'Method not allowed: ' + method);
-    }
-
-    const ttl = method === 'GET' ? clampTtl(request.ttl) : 0;
-    const cacheKey = ttl > 0 ? toCacheKey(url) : null;
-    if (cacheKey) {
-        const cached = CacheService.getScriptCache().get(cacheKey);
-        if (cached) {
-            return JSON.parse(cached);
+    try {
+        if (!isAuthorized(request.key)) {
+            return failure(401, 'Invalid or missing key');
         }
-    }
 
-    const output = fetchUpstream(url, method, request.headers, request.body);
-    if (cacheKey && output.result === 'success') {
-        store(cacheKey, output, ttl);
+        const url = normalizeUrl(request.url);
+        if (!url) {
+            return failure(400, 'Missing or malformed url (https only)');
+        }
+        if (!isAllowedHost(url)) {
+            return failure(403, 'Host is not allowed');
+        }
+
+        const method = String(request.method || 'GET').toUpperCase();
+        if (ALLOWED_METHODS.indexOf(method) === -1) {
+            return failure(405, 'Method not allowed: ' + method);
+        }
+
+        const ttl = method === 'GET' ? clampTtl(request.ttl) : 0;
+        const cacheKey = ttl > 0 ? toCacheKey(url) : null;
+        if (cacheKey) {
+            const cached = CacheService.getScriptCache().get(cacheKey);
+            if (cached) {
+                return JSON.parse(cached);
+            }
+        }
+
+        const output = fetchUpstream(url, method, request.headers, request.body);
+        if (cacheKey && output.result === 'success') {
+            store(cacheKey, output, ttl);
+        }
+        return output;
+    } catch (err) {
+        console.error(err);
+        return failure(502, 'Unable to fetch: ' + err);
     }
-    return output;
 }
 
 function fetchUpstream(url, method, headers, body) {
