@@ -18,6 +18,7 @@
 const ALLOWED_HOSTS = ['roblox.com'];
 const ALLOWED_METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'];
 const MAX_TTL_SECONDS = 21600; // CacheService hard limit
+const MAX_CACHED_CHARS = 90000; // CacheService rejects values over 100KB
 const BLOCKED_HEADERS = ['host', 'content-length', 'cookie'];
 
 function doGet(e) {
@@ -67,7 +68,7 @@ function handle(request) {
 
     const output = fetchUpstream(url, method, request.headers, request.body);
     if (cacheKey && output.result === 'success') {
-        CacheService.getScriptCache().put(cacheKey, JSON.stringify(output), ttl);
+        store(cacheKey, output, ttl);
     }
     return output;
 }
@@ -161,6 +162,13 @@ function clampTtl(ttl) {
 function toCacheKey(url) {
     const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, url);
     return 'proxy:' + Utilities.base64EncodeWebSafe(digest);
+}
+
+function store(cacheKey, output, ttl) {
+    const serialized = JSON.stringify(output);
+    if (serialized.length <= MAX_CACHED_CHARS) {
+        CacheService.getScriptCache().put(cacheKey, serialized, ttl);
+    }
 }
 
 function failure(status, message) {
