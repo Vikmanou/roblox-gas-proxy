@@ -7,12 +7,15 @@
  * Inspired by TheNexusAvenger's tutorial:
  * https://devforum.roblox.com/t/using-google-apps-as-a-apirobloxcom-and-wwwrobloxcom-proxy/24585
  *
- * GET <exec url>?q=<url encoded target>[&ttl=<seconds>]
- * POST <exec url>  body: {"url", "method", "headers", "body", "ttl"}
+ * GET <exec url>?q=<url encoded target>[&ttl=<seconds>][&key=<secret>]
+ * POST <exec url>  body: {"url", "method", "headers", "body", "ttl", "key"}
  *
  * Every reply is JSON:
  *   {"result": "success", "status": 200, "response": <parsed JSON or text>}
  *   {"result": "error",   "status": 429, "error": "...", "response": <body>}
+ *
+ * Optional: set a PROXY_KEY script property (Project Settings > Script
+ * Properties) to reject callers that do not send the same key.
  */
 
 const ALLOWED_HOSTS = ['roblox.com'];
@@ -26,7 +29,8 @@ function doGet(e) {
     return respond(handle({
         url: params.q,
         method: 'GET',
-        ttl: params.ttl
+        ttl: params.ttl,
+        key: params.key
     }));
 }
 
@@ -44,6 +48,10 @@ function doPost(e) {
 }
 
 function handle(request) {
+    if (!isAuthorized(request.key)) {
+        return failure(401, 'Invalid or missing key');
+    }
+
     const url = normalizeUrl(request.url);
     if (!url) {
         return failure(400, 'Missing or malformed url (https only)');
@@ -100,6 +108,11 @@ function fetchUpstream(url, method, headers, body) {
         error: 'Upstream returned HTTP ' + status,
         response: parsed
     };
+}
+
+function isAuthorized(key) {
+    const expected = PropertiesService.getScriptProperties().getProperty('PROXY_KEY');
+    return !expected || key === expected;
 }
 
 function normalizeUrl(raw) {
