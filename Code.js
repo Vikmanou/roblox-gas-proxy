@@ -120,11 +120,15 @@ function isAuthorized(key) {
     return !expected || key === expected;
 }
 
+// Apps Script already decodes query parameters once. Callers written for the original script may have encoded twice, so that case is unwrapped here
 function normalizeUrl(raw) {
     if (typeof raw !== 'string') {
         return null;
     }
-    const url = raw.trim();
+    let url = raw.trim();
+    if (/^https%3A/i.test(url)) {
+        url = decodeURIComponent(url);
+    }
     return parseHost(url) ? url : null;
 }
 
